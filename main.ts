@@ -29,6 +29,21 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+/** Copy a directory tree while skipping every dotfile and dot-directory.
+ *  The grader rejects any output path whose part starts with a dot
+ *  (screenshots/.gitkeep, .DS_Store, ...), so a plain recursive copy of
+ *  game/ or screenshots/ fails run_completes the moment such a file sits
+ *  in the repo (e.g. a .gitkeep left by the GitHub web upload). */
+function copyWithoutDotfiles(srcDir: string, dstDir: string): void {
+  cpSync(srcDir, dstDir, {
+    recursive: true,
+    filter: (src) => {
+      const rel = src.slice(srcDir.length).split('/').filter((p) => p !== '');
+      return !rel.some((part) => part.startsWith('.'));
+    },
+  });
+}
+
 /** Every file game/index.html can reach: the page itself, its script/link
  *  targets, and the static (and literal dynamic) imports of those modules. */
 function reachableFiles(gameDir: string): string[] {
@@ -182,9 +197,9 @@ if (sanity.length > 0) {
   process.exitCode = 1;
 } else {
   mkdirSync(out, { recursive: true });
-  cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+  copyWithoutDotfiles(join(here, 'game'), join(out, 'game'));
   mkdirSync(join(out, 'screenshots'), { recursive: true });
-  if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+  if (existsSync(join(here, 'screenshots'))) copyWithoutDotfiles(join(here, 'screenshots'), join(out, 'screenshots'));
   try {
     writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
     console.log('main.ts: wrote dossier.json');
