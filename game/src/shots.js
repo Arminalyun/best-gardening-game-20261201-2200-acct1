@@ -146,6 +146,13 @@ export function stageHarvestScene(state, particles, rng) {
   state.gardener.tx = pr.x + pr.w / 2;
   state.gardener.ty = 600;
   state.tool = 'harvest';
+  // The Keeper still has her can in hand — mid-pour at the ripe plot, so
+  // the droplets read in this shot too (V1 showed the can but no pour).
+  state.gardener.waterX = pr.x + pr.w / 2;
+  state.gardener.waterY = pr.y + pr.h / 2;
+  state.gardener.watering = true;
+  state.gardener.waterT = 0.3;
+  spawnSplash(particles, pr.x + pr.w / 2, pr.y + pr.h - 10, rng);
   spawnSparkle(particles, pr.x + pr.w / 2, pr.y + 20, rng);
   spawnFloatText(particles, pr.x + pr.w / 2, pr.y - 6, '+40', '#F2C94C');
   state.message = 'Dusk harvest — Moonpetal glows as the sun sets. One order fulfilled!';

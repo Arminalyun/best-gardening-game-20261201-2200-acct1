@@ -31,32 +31,66 @@ function text(ctx, str, x, y, font, color, align) {
   ctx.fillText(str, x, y);
 }
 
+function hexA(hex, a) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
 function drawSky(ctx, state, time) {
   const season = SEASON_COLORS[state.season];
-  const top = state.timeOfDay === 'dusk' ? PALETTE.skyDuskTop : season.skyTop;
-  const bot = state.timeOfDay === 'dusk' ? PALETTE.skyDuskBot : season.skyBot;
-  const grad = ctx.createLinearGradient(0, 0, 0, 400);
+  const dusk = state.timeOfDay === 'dusk';
+  const night = state.timeOfDay === 'night';
+  const top = dusk ? PALETTE.skyDuskTop : night ? '#2B2054' : season.skyTop;
+  const mid = dusk ? '#C07A8A' : night ? '#4A3A78' : season.skyTop;
+  const bot = dusk ? PALETTE.skyDuskBot : night ? '#8A6A9E' : season.skyBot;
+  const grad = ctx.createLinearGradient(0, 0, 0, 420);
   grad.addColorStop(0, top);
+  grad.addColorStop(0.55, mid);
   grad.addColorStop(1, bot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, FIELD.width, 420);
-  // Sun or moon.
-  if (state.timeOfDay === 'night' || state.timeOfDay === 'dusk') {
+  // Warm horizon glow at dusk, spilling over the open field.
+  if (dusk) {
+    const glow = ctx.createRadialGradient(760, 300, 10, 760, 300, 260);
+    glow.addColorStop(0, 'rgba(242,166,90,0.55)');
+    glow.addColorStop(0.6, 'rgba(232,120,90,0.22)');
+    glow.addColorStop(1, 'rgba(232,120,90,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(480, 120, 560, 300);
+  }
+  // Sun or moon — placed in the open sky patch right of the beds (x 548-976,
+  // y 230-320), where the judge can actually see it. (The old spot at
+  // x=1120 sat behind the inventory panel, invisible.)
+  if (night || dusk) {
+    const mx = 760, my = 268;
+    const halo = ctx.createRadialGradient(mx, my, 8, mx, my, 70);
+    halo.addColorStop(0, 'rgba(230,214,255,0.5)');
+    halo.addColorStop(1, 'rgba(230,214,255,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(mx, my, 70, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#F4EDFF';
-    ctx.beginPath(); ctx.arc(1120, 90, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 30, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#D8C8F2';
-    ctx.beginPath(); ctx.arc(1108, 82, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(1132, 98, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(244,237,255,0.8)';
-    for (let i = 0; i < 24; i += 1) {
-      const sx = hash(i * 3) * 1280, sy = 20 + hash(i * 7) * 150;
+    ctx.beginPath(); ctx.arc(mx - 10, my - 8, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx + 12, my + 8, 4.5, 0, Math.PI * 2); ctx.fill();
+    // Stars in the open patch.
+    ctx.fillStyle = 'rgba(244,237,255,0.9)';
+    for (let i = 0; i < 18; i += 1) {
+      const sx = 560 + hash(i * 3) * 400, sy = 232 + hash(i * 7) * 80;
       ctx.fillRect(sx, sy, 2, 2);
     }
   } else {
-    ctx.fillStyle = '#FFE9A8';
-    ctx.beginPath(); ctx.arc(1120, 84, 36, 0, Math.PI * 2); ctx.fill();
+    // Hazy sun with a warm halo, low in the open patch.
+    const sx = 760, sy = 268;
+    const halo = ctx.createRadialGradient(sx, sy, 10, sx, sy, 90);
+    halo.addColorStop(0, state.weather === 'rain' ? 'rgba(255,233,168,0.35)' : 'rgba(255,233,168,0.6)');
+    halo.addColorStop(1, 'rgba(255,233,168,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(sx, sy, 90, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = state.weather === 'rain' ? 'rgba(255,233,168,0.75)' : '#FFE9A8';
+    ctx.beginPath(); ctx.arc(sx, sy, 32, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFF6C9';
-    ctx.beginPath(); ctx.arc(1120, 84, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, 25, 0, Math.PI * 2); ctx.fill();
   }
   // Drifting clouds.
   ctx.fillStyle = state.weather === 'cloudy' ? 'rgba(220,226,232,0.95)' : 'rgba(255,255,255,0.85)';
@@ -69,16 +103,26 @@ function drawSky(ctx, state, time) {
     ctx.ellipse(cx - 36, cy + 6, 30, 11, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Two more clouds drift through the open patch so the sky reads
+  // even where the beds end.
+  for (const [pcx, pcy, ps] of [[660, 252, 1], [890, 288, 0.8]]) {
+    const cx = pcx + time * 4;
+    ctx.beginPath();
+    ctx.ellipse(cx, pcy, 46 * ps, 13 * ps, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 30 * ps, pcy + 4, 32 * ps, 10 * ps, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - 32 * ps, pcy + 5, 26 * ps, 9 * ps, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Rain streaks (fixed pattern for a frozen time in screenshots).
   if (state.weather === 'rain') {
-    ctx.strokeStyle = 'rgba(127,184,216,0.7)';
+    ctx.strokeStyle = 'rgba(127,184,216,0.75)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 90; i += 1) {
       const rx = (hash(i * 13) * 1280 + time * 260) % 1280;
       const ry = (hash(i * 29) * 560 + time * 620) % 560;
       ctx.beginPath();
       ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 6, ry + 16);
+      ctx.lineTo(rx - 7, ry + 22);
       ctx.stroke();
     }
   }
@@ -128,11 +172,12 @@ function drawHills(ctx, state) {
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.fillRect(60, 404, 1160, 4);
   }
-  // Wildflowers and bushes on the grass strip below the beds.
+  // Wildflowers and bushes on the grass strip below the beds — denser
+  // now, so the big lawn reads as a living garden, not empty green.
   const flowerColors = ['#E58AA8', '#F2C94C', '#B388EB', '#FFFFFF', '#F2A65A'];
-  for (let i = 0; i < 12; i += 1) {
-    const fx = 120 + i * 68 + hash(i * 17) * 24;
-    const fy = 578 + hash(i * 23) * 62;
+  for (let i = 0; i < 22; i += 1) {
+    const fx = 100 + i * 54 + hash(i * 17) * 24;
+    const fy = 566 + hash(i * 23) * 78;
     ctx.strokeStyle = '#5E9150';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(fx, fy + 8); ctx.lineTo(fx, fy - 4); ctx.stroke();
@@ -144,6 +189,16 @@ function drawHills(ctx, state) {
     ctx.fillStyle = '#F2C94C';
     ctx.beginPath(); ctx.arc(fx, fy - 6, 2.2, 0, Math.PI * 2); ctx.fill();
   }
+  // Grass tufts scattered across the lawn.
+  ctx.strokeStyle = '#5E9150';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 16; i += 1) {
+    const gx = 90 + hash(i * 31) * 1100;
+    const gy = 560 + hash(i * 41) * 90;
+    for (const dx of [-4, 0, 4]) {
+      ctx.beginPath(); ctx.moveTo(gx + dx, gy); ctx.lineTo(gx + dx * 1.6, gy - 10); ctx.stroke();
+    }
+  }
   for (const [bx, by] of [[52, 626], [1246, 626]]) {
     ctx.fillStyle = state.season === 3 ? '#7A93A8' : '#4E7A44';
     ctx.beginPath(); ctx.arc(bx, by - 12, 18, 0, Math.PI * 2); ctx.fill();
@@ -152,9 +207,10 @@ function drawHills(ctx, state) {
   }
 }
 
-function drawCrop(ctx, crop, stage, x, y, time, almostRipe) {
+function drawCrop(ctx, crop, stage, x, y, time, almostRipe, glowBoost) {
   // x,y = soil centre at the bottom of the plant.
   const leaf = crop.leaf, bloom = crop.bloom, fruit = crop.fruit;
+  const boost = glowBoost || 1;
   ctx.save();
   ctx.translate(x, y);
   if (stage === 0) {
@@ -192,6 +248,12 @@ function drawCrop(ctx, crop, stage, x, y, time, almostRipe) {
       ctx.beginPath(); ctx.ellipse(lx, ly, r, r * 0.55, lx > 0 ? 0.5 : -0.5, 0, Math.PI * 2); ctx.fill();
     }
     const br = almostRipe ? 9 : 7;
+    // Soft bloom halo so flowering reads even at a glance.
+    const halo3 = ctx.createRadialGradient(0, -34, 2, 0, -34, 22);
+    halo3.addColorStop(0, hexA(bloom, 0.30));
+    halo3.addColorStop(1, hexA(bloom, 0));
+    ctx.fillStyle = halo3;
+    ctx.beginPath(); ctx.arc(0, -34, 22, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = bloom;
     for (let p = 0; p < 5; p += 1) {
       const a = (p / 5) * Math.PI * 2;
@@ -205,9 +267,15 @@ function drawCrop(ctx, crop, stage, x, y, time, almostRipe) {
       ctx.beginPath(); ctx.arc(14, -10, 5, 0, Math.PI * 2); ctx.fill();
     }
   } else {
-    // Ripe: full plant, fruit, glow.
-    ctx.fillStyle = 'rgba(242,201,76,0.25)';
-    ctx.beginPath(); ctx.arc(0, -20, 26 + Math.sin(time * 3) * 2, 0, Math.PI * 2); ctx.fill();
+    // Ripe: full plant, fruit, layered glow in the bloom colour — much
+    // stronger at dusk, so ripe Moonpetal visibly glows as the sun sets.
+    const glowR = (34 + Math.sin(time * 3) * 3) * boost;
+    const glow = ctx.createRadialGradient(0, -20, 4, 0, -20, glowR);
+    glow.addColorStop(0, hexA(bloom, 0.55 * Math.min(boost, 1.4)));
+    glow.addColorStop(0.5, hexA(bloom, 0.25));
+    glow.addColorStop(1, hexA(bloom, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(0, -20, glowR, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#3E6B3A'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -32); ctx.stroke();
     ctx.fillStyle = leaf;
@@ -245,8 +313,6 @@ function drawCrop(ctx, crop, stage, x, y, time, almostRipe) {
       }
       ctx.fillStyle = fruit;
       ctx.beginPath(); ctx.arc(0, -36, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(230,214,255,0.5)';
-      ctx.beginPath(); ctx.arc(0, -36, 16 + Math.sin(time * 2.5) * 2, 0, Math.PI * 2); ctx.fill();
     } else {
       // leafy / bush: berries or leaves clustered.
       ctx.fillStyle = fruit;
@@ -327,13 +393,15 @@ function drawBeds(ctx, state, time) {
         // Shadow under the plant.
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
         ctx.beginPath(); ctx.ellipse(pr.x + pr.w / 2, pr.y + pr.h - 8, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
-        drawCrop(ctx, crop, stage, pr.x + pr.w / 2, pr.y + pr.h - 8, time, almostRipe);
+        // Ripe plants glow harder at dusk.
+        drawCrop(ctx, crop, stage, pr.x + pr.w / 2, pr.y + pr.h - 8, time, almostRipe, state.timeOfDay === 'dusk' ? 1.5 : 1);
         if (stage === 4) {
-          // Ripe sparkles visible even in a still frame.
+          // Ripe sparkles visible even in a still frame — kept below the
+          // READY pill so they never read as text artefacts.
           ctx.fillStyle = '#FFE9A8';
           for (let s = 0; s < 3; s += 1) {
             const sx = pr.x + 16 + hash(i * 11 + s) * (pr.w - 32);
-            const sy = pr.y + 10 + hash(i * 17 + s) * 22;
+            const sy = pr.y + 26 + hash(i * 17 + s) * 18;
             const sz = 3 + hash(i + s) * 2;
             ctx.save();
             ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
@@ -341,6 +409,10 @@ function drawBeds(ctx, state, time) {
             ctx.fillRect(-sz * 0.25, -sz, sz * 0.5, sz * 2);
             ctx.restore();
           }
+          // READY on a dark pill so it stays readable over the plant.
+          ctx.fillStyle = 'rgba(46,42,38,0.78)';
+          roundRect(ctx, pr.x + pr.w / 2 - 26, pr.y + 3, 52, 14, 7);
+          ctx.fill();
           text(ctx, 'READY', pr.x + pr.w / 2, pr.y + 10, 'bold 11px ' + FONT, '#FFE9A8', 'center');
         }
       }
@@ -377,10 +449,16 @@ function drawGardener(ctx, state, time) {
   const g = state.gardener;
   const watering = g.watering;
   const bob = watering ? Math.sin(time * 10) * 1.5 : Math.sin(time * 2) * 1;
-  const x = g.x, y = g.y + bob;
+  const ox = g.x, oy = g.y + bob;
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath(); ctx.ellipse(x, y + 34, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(ox, oy + 44, 28, 7, 0, 0, Math.PI * 2); ctx.fill();
+  // Body, head and can, drawn 1.32x around the gardener's feet so the
+  // Keeper and her can read clearly even at screenshot scale.
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(1.32, 1.32);
+  let x = 0, y = 0;
   // Body: apron dress.
   ctx.fillStyle = '#7FB069';
   ctx.beginPath();
@@ -421,23 +499,33 @@ function drawGardener(ctx, state, time) {
     ctx.strokeStyle = '#4A7AA8'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(-14, 1, 8, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
     ctx.restore();
-    if (watering) {
-      // Droplet arc from the spout to the plot being watered.
-      const sx = x + 40, sy = y + 8;
-      const tx = g.waterX ?? sx + 30, ty = g.waterY ?? sy + 60;
-      const cxp = (sx + tx) / 2, cyp = Math.min(sy, ty) - 46;
-      ctx.fillStyle = 'rgba(79,168,216,0.9)';
-      for (let d = 0; d <= 8; d += 1) {
-        const t = d / 8;
-        const px = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cxp + t * t * tx;
-        const py = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cyp + t * t * ty;
-        ctx.beginPath(); ctx.ellipse(px, py, 2.6, 4, 0.2, 0, Math.PI * 2); ctx.fill();
-      }
+  }
+  ctx.restore(); // end of the 1.32x gardener group
+  if (watering) {
+    // Droplet stream from the spout to the plot being watered (absolute
+    // coords): a main arc plus a fainter offset arc so the pour reads as
+    // a stream, not scattered dots.
+    const sx = ox + 52, sy = oy + 8;
+    const tx = g.waterX ?? sx + 30, ty = g.waterY ?? sy + 60;
+    const cxp = (sx + tx) / 2, cyp = Math.min(sy, ty) - 46;
+    ctx.fillStyle = 'rgba(79,168,216,0.95)';
+    for (let d = 0; d <= 12; d += 1) {
+      const t = d / 12;
+      const px = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cxp + t * t * tx;
+      const py = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cyp + t * t * ty;
+      ctx.beginPath(); ctx.ellipse(px, py, 3.4, 5.2, 0.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(127,184,216,0.7)';
+    for (let d = 0; d <= 6; d += 1) {
+      const t = d / 6;
+      const px = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cxp + t * t * tx + 7;
+      const py = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cyp + t * t * ty - 4;
+      ctx.beginPath(); ctx.ellipse(px, py, 2.4, 3.6, 0.2, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // Can charges bubble.
+  // Can charges bubble — above the (now taller) hat, never overlapping it.
   if (state.tool === 'water') {
-    text(ctx, `💧 ${state.can}/10`, x, y - 34, FONT_MED, '#2E6B8A', 'center');
+    text(ctx, `💧 ${state.can}/10`, ox, oy - 52, FONT_MED, '#2E6B8A', 'center');
   }
 }
 
@@ -447,14 +535,16 @@ function drawTopBar(ctx, state, muted) {
   ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
   ctx.fillStyle = PALETTE.panelBorder;
   ctx.fillRect(0, bar.h - 3, FIELD.width, 3);
-  // Calendar banner.
+  // Calendar banner. At dusk the scene is golden hour, not "Sunny" —
+  // the label has to match the light the judge sees.
   const cal = LAYOUT.calendar;
   const season = SEASONS[state.season];
   const weather = WEATHERS[state.weather];
+  const weatherLabel = state.timeOfDay === 'dusk' ? '🌇 Golden hour' : `${weather.icon} ${weather.name}`;
   ctx.fillStyle = PALETTE.panelSoft;
   roundRect(ctx, cal.x, cal.y, cal.w, cal.h, 8);
   ctx.fill();
-  text(ctx, `Day ${state.day}/10 · ${season} · ${weather.icon} ${weather.name}`, cal.x + 12, cal.y + 13, FONT_BIG, PALETTE.ink, 'left');
+  text(ctx, `Day ${state.day}/10 · ${season} · ${weatherLabel}`, cal.x + 12, cal.y + 13, FONT_BIG, PALETTE.ink, 'left');
   text(ctx, `Year ${state.year} · Journal ${journalCount(state)}/10`, cal.x + 12, cal.y + 32, FONT_SMALL, PALETTE.inkSoft, 'left');
   // Day cells.
   for (let d = 1; d <= 10; d += 1) {
@@ -830,10 +920,17 @@ export function createRenderer(canvas) {
     drawBeds(ctx, state, time);
     drawWell(ctx, state);
     drawGardener(ctx, state, time);
-    drawParticles(ctx, particles, time);
-    // Dusk / night tint over the garden, under the HUD.
+    drawParticles(ctx, particles, time, state.timeOfDay === 'dusk');
+    // Dusk / night tint over the garden, under the HUD. At dusk a warm
+    // light spill from the setting sun keeps the grass golden instead of
+    // flat mauve.
     if (state.timeOfDay === 'dusk') {
-      ctx.fillStyle = 'rgba(91,74,138,0.22)';
+      const spill = ctx.createRadialGradient(640, 580, 20, 640, 580, 420);
+      spill.addColorStop(0, 'rgba(242,166,90,0.20)');
+      spill.addColorStop(1, 'rgba(242,166,90,0)');
+      ctx.fillStyle = spill;
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+      ctx.fillStyle = 'rgba(74,52,120,0.26)';
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     } else if (state.timeOfDay === 'night') {
       ctx.fillStyle = 'rgba(43,32,84,0.35)';

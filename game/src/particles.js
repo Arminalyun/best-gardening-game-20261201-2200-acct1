@@ -6,14 +6,14 @@ export function createParticles() {
 }
 
 export function spawnSplash(particles, x, y, rng) {
-  for (let i = 0; i < 14; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     particles.list.push({
       kind: 'drop', x: x + (rng.next() - 0.5) * 26, y,
       vx: (rng.next() - 0.5) * 60, vy: 40 + rng.next() * 90,
-      life: 0.5 + rng.next() * 0.3, maxLife: 0.8, size: 2 + rng.next() * 2.5,
+      life: 0.5 + rng.next() * 0.3, maxLife: 0.8, size: 2.5 + rng.next() * 3,
     });
   }
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     particles.list.push({
       kind: 'splash', x: x + (rng.next() - 0.5) * 40, y: y + 4,
       vx: (rng.next() - 0.5) * 20, vy: -10 - rng.next() * 20,
@@ -23,7 +23,7 @@ export function spawnSplash(particles, x, y, rng) {
 }
 
 export function spawnSparkle(particles, x, y, rng) {
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     particles.list.push({
       kind: 'spark', x: x + (rng.next() - 0.5) * 44, y: y + (rng.next() - 0.5) * 30,
       vx: (rng.next() - 0.5) * 24, vy: -20 - rng.next() * 30,
@@ -50,11 +50,11 @@ export function spawnGrowthPop(particles, x, y, rng) {
 
 export function seedAmbient(particles, rng, width, height) {
   particles.pollen = [];
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 46; i += 1) {
     particles.pollen.push({ x: rng.next() * width, y: 80 + rng.next() * (height - 200), s: 0.4 + rng.next() * 0.8, ph: rng.next() * 6.28 });
   }
   particles.butterflies = [];
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     particles.butterflies.push({ x: 200 + rng.next() * 800, y: 150 + rng.next() * 220, ph: rng.next() * 6.28, hue: rng.pick(['#F2A65A', '#B388EB', '#7FB8D8']) });
   }
 }
@@ -85,7 +85,7 @@ export function updateParticles(particles, dt, time) {
   void time;
 }
 
-export function drawParticles(ctx, particles, time) {
+export function drawParticles(ctx, particles, time, dusk) {
   for (const p of particles.list) {
     const a = Math.max(0, Math.min(1, p.life / p.maxLife));
     if (p.kind === 'drop') {
@@ -113,9 +113,9 @@ export function drawParticles(ctx, particles, time) {
       ctx.ellipse(p.x, p.y, p.size, p.size * 0.55, p.x * 0.05, 0, Math.PI * 2);
       ctx.fill();
     } else if (p.kind === 'text') {
-      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.font = 'bold 20px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.strokeStyle = `rgba(46,42,38,${a})`;
       ctx.strokeText(p.text, p.x, p.y);
       ctx.fillStyle = p.color;
@@ -124,25 +124,34 @@ export function drawParticles(ctx, particles, time) {
       ctx.globalAlpha = 1;
     }
   }
-  // Ambient pollen.
+  // Ambient pollen by day, glowing fireflies at dusk.
   for (const p of particles.pollen) {
-    ctx.fillStyle = `rgba(255,244,180,${0.35 + 0.25 * Math.sin(p.ph)})`;
-    ctx.beginPath();
-    ctx.arc(p.x + Math.sin(p.ph * 0.5) * 8, p.y, p.s * 2.2, 0, Math.PI * 2);
-    ctx.fill();
+    if (dusk) {
+      ctx.fillStyle = `rgba(232,242,138,${0.5 + 0.4 * Math.sin(p.ph * 2)})`;
+      ctx.beginPath();
+      ctx.arc(p.x + Math.sin(p.ph * 0.5) * 8, p.y, p.s * 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = `rgba(255,244,180,${0.45 + 0.3 * Math.sin(p.ph)})`;
+      ctx.beginPath();
+      ctx.arc(p.x + Math.sin(p.ph * 0.5) * 8, p.y, p.s * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  // Butterflies.
-  for (const b of particles.butterflies) {
-    const flap = Math.sin(b.ph * 10) * 0.7;
-    ctx.save();
-    ctx.translate(b.x, b.y);
-    ctx.fillStyle = b.hue;
-    ctx.beginPath();
-    ctx.ellipse(-4, -2 * flap, 5, 3.4, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(4, -2 * flap, 5, 3.4, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2E2A26';
-    ctx.fillRect(-1, -3, 2, 6);
-    ctx.restore();
+  // Butterflies only by day — at dusk the fireflies take over.
+  if (!dusk) {
+    for (const b of particles.butterflies) {
+      const flap = Math.sin(b.ph * 10) * 0.7;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = b.hue;
+      ctx.beginPath();
+      ctx.ellipse(-4, -2 * flap, 5, 3.4, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(4, -2 * flap, 5, 3.4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2E2A26';
+      ctx.fillRect(-1, -3, 2, 6);
+      ctx.restore();
+    }
   }
 }
